@@ -270,8 +270,8 @@ export function createHeart({ getEv, me, getBody, isOpen, setBadge, getName, get
           <button type="button" class="round pass" id="hPass" aria-label="Passar">✕</button>
           <button type="button" class="round like" id="hLike" aria-label="Curtir">${heartSvg}</button>
         </div>` : `
-        <div class="center" style="min-height:45vh">
-          <p>Por enquanto é só. Novas pessoas aparecem conforme entram no coração.</p>
+        <div class="center deck-empty" style="min-height:45vh">
+          <p><b>Por enquanto, é só.</b>Novas pessoas aparecem aqui conforme entram no coração.</p>
           <button class="reload-btn" type="button" id="hReload">↻ Atualizar</button>
         </div>`}
       <button type="button" class="link-like leave" id="hLeave">Sair do coração</button>`;

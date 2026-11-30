@@ -189,7 +189,10 @@ h1.title,h2.title{font-size:21px;margin:0 0 4px;text-wrap:balance}
 .round.like{background:var(--heart);border-color:var(--heart);color:#fff;box-shadow:0 8px 24px rgba(255,59,92,.45)}
 .round.like svg{width:32px;height:32px}
 .round:disabled{opacity:.5}
-.leave{display:block;margin:18px auto 0;color:var(--muted);font-size:13px}
+.leave{display:block;margin:22px auto 0;color:var(--text);font-size:18px;font-weight:700;text-decoration:underline;text-underline-offset:4px;padding:12px 18px;min-height:48px}
+.deck-empty p{font-size:21px;line-height:1.45;color:var(--text);max-width:320px;margin:0 auto 18px}
+.deck-empty p b{display:block;font-size:26px;margin-bottom:6px;color:#fff}
+.deck-empty .reload-btn{font-size:19px;padding:14px 26px}
 .match-pop{text-align:center;padding-top:10px}
 .match-pair{display:flex;justify-content:center;margin:6px 0 10px}
 .match-pair img{width:96px;height:96px;border-radius:50%;object-fit:cover;border:3px solid var(--heart);background:var(--surface-2)}
