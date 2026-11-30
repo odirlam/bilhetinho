@@ -31,6 +31,8 @@
 .paper .valid{margin-top:12px;font-size:11.5px;color:#7a7392;border-top:1px dashed #d8d0c0;padding-top:10px}
 .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .okbig{width:64px;height:64px;border-radius:50%;background:var(--ok);display:grid;place-items:center;color:#06210f;font-size:30px;font-weight:800}
+.pay-box{border-color:rgba(255,194,75,.45)!important;margin-bottom:14px}
+.pay-box b{color:var(--gold);font-size:17px}
 .rep-card{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:12px 14px;margin-top:10px}
 .rep-card .ic{font-size:24px}
 .rep-card b{display:block;font-size:15.5px}
@@ -65,7 +67,7 @@ textarea.inp{min-height:150px;resize:vertical;font-family:inherit;line-height:1.
 </div>
 
 <script type="module">
-import { sb, configured, esc, brl, fmtDay, fmtTime, fmtDist, MODE_NAME, errMsg, qrDataUrl, toast, notConfigured } from "/assets/common.js";
+import { sb, configured, esc, brl, fmtDay, fmtTime, fmtDist, MODE_NAME, errMsg, qrDataUrl, toast, notConfigured, money } from "/assets/common.js";
 
 const body = document.getElementById("body");
 const params = new URLSearchParams(location.search);
@@ -306,6 +308,7 @@ function detailView(ev) {
     <button class="back" type="button" id="back">← Seus eventos</button>
     <h1 class="title">${esc(ev.name)}</h1>
     <p class="lead">${esc(ev.venue || "")}${ev.venue ? " · " : ""}${fmtDay(ev.starts_at)}, ${fmtTime(ev.starts_at)} às ${fmtTime(ev.ends_at)} · ${MODE_NAME[ev.pix_mode]}${ev.pix_mode === "furafila" ? " " + brl(ev.ff_price) : ""}</p>
+    <div id="payBox"></div>
     <div class="paper">
       <div class="brand">Bilhetinho</div>
       <h2>Peça sua música</h2>
@@ -337,6 +340,11 @@ function detailView(ev) {
     </div>
     <a class="ghost" style="display:block;text-align:center;text-decoration:none;color:var(--text)" href="/palco?evento=${ev.id}">Abrir o palco neste aparelho</a>
     <a class="ghost" style="display:block;text-align:center;text-decoration:none;color:var(--text)" href="${esc(url)}" target="_blank" rel="noopener">Ver como a plateia vê</a>`;
+  sb.rpc("my_payouts").then(({ data }) => {
+    const p = (data || []).find(x => x.event_id === ev.id), box = document.getElementById("payBox");
+    if (!p || !box) return;
+    box.innerHTML = `<div class="card-box pay-box"><b>💰 ${money(Number(p.a_receber))} a receber</b><p class="meta" style="margin:4px 0 0">${p.pix_pagos} ${p.pix_pagos === 1 ? "Pix pago" : "Pix pagos"} neste evento. O Bilhetinho faz o repasse para você depois do show.</p></div>`;
+  });
   document.getElementById("back").addEventListener("click", listView);
   document.getElementById("print").addEventListener("click", () => window.print());
   document.getElementById("imgTv").addEventListener("click", () => qrImage(ev, url, 1920, 1080));

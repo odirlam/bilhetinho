@@ -120,6 +120,7 @@ function onReqChange(p) {
     const i = reqs.findIndex(r => r.id === p.new.id);
     const before = i >= 0 ? reqs[i] : null;
     if (i >= 0) reqs[i] = p.new; else reqs.push(p.new);
+    if (p.new.user_id === me && before && before.tip_status !== "paid" && p.new.tip_status === "paid") pixPaid(p.new);
     if (p.new.user_id === me && before && before.status !== p.new.status) {
       const s = p.new.song;
       if (p.new.status === "tocando") toast(`${artist()} vai tocar <b>${esc(s)}</b> agora!`);
@@ -437,33 +438,46 @@ async function submit() {
   } finally { sending = false; }
 }
 
-/* ---------- Pix simulado ---------- */
-function openPix(id) {
+/* ---------- Pix (Mercado Pago) ---------- */
+// O QR vem da função "pix" no Supabase. Quem confirma o pagamento é o Mercado Pago
+// (função "pix-webhook"); o pedido vira "pago" sozinho e a tela atualiza em tempo real.
+let pixOpenId = null;
+async function openPix(id) {
   const r = reqs.find(x => x.id === id);
   if (!r) return;
-  const code = "00020126580014BR.GOV.BCB.PIX0136TESTE-BILHETINHO-" + r.id.slice(0, 8) + "5204000053039865406" + r.tip + ".005802BR";
   const sheet = document.getElementById("sheet"), card = document.getElementById("sheetCard");
+  const close = () => { sheet.hidden = true; pixOpenId = null; };
+  pixOpenId = r.id;
+  card.innerHTML = `<h3>${r.ff ? "Fura-fila" : "Pix"} para ${artist()}</h3><p class="lead" style="margin:0">Gerando o Pix…</p><div class="qr-box"><div class="spin" aria-hidden="true"></div></div>`;
+  sheet.hidden = false;
+  const { data, error } = await sb.functions.invoke("pix", { body: { request_id: r.id } });
+  if (pixOpenId !== r.id) return;
+  if (error || !data || data.error) {
+    card.innerHTML = `<h3>Não deu para gerar o Pix agora</h3><p class="lead">Seu pedido continua na fila. Tente pagar de novo em <b>Meus</b> daqui a pouco.</p><button class="cta" type="button" id="pxOk">Entendi</button>`;
+    document.getElementById("pxOk").addEventListener("click", close);
+    return;
+  }
+  if (data.status === "approved") { close(); return toast("Esse Pix já está pago. Valeu!"); }
+  const ate = new Date(data.expires_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   card.innerHTML = `
-    <span class="demo-tag">Pix de teste · nenhum pagamento acontece</span>
     <h3>${r.ff ? "Fura-fila" : "Pix"} para ${artist()}</h3>
     <p class="lead" style="margin:0">Junto com o pedido de <b>${esc(r.song)}</b></p>
-    <div class="qr-box"><div class="amount">${money(pixSplit(r.tip, r.ff).paga)}</div>
-      <div class="hint">${r.ff ? `${artist()} recebe ${money(pixSplit(r.tip, true).banda)}` : `${money(r.tip)} para ${artist()} + ${money(pixSplit(r.tip, false).paga - r.tip)} de taxa de serviço`}</div><img alt="QR code de teste" src="${qrDataUrl(code, 4)}"></div>
-    <div class="code"><span>${esc(code)}</span><button type="button" id="copy">Copiar</button></div>
-    <div style="height:14px"></div>
-    <button class="cta" type="button" id="paid">Já paguei (simular confirmação)</button>
-    <button class="ghost" type="button" id="later">Pagar depois</button>`;
-  sheet.hidden = false;
+    <div class="qr-box"><div class="amount">${money(data.amount)}</div>
+      <div class="hint">${r.ff ? `${artist()} recebe ${money(pixSplit(r.tip, true).banda)}` : `${money(r.tip)} para ${artist()} + ${money(data.amount - r.tip)} de taxa de serviço`}</div>
+      <img alt="QR code do Pix" src="data:image/png;base64,${data.qr_base64}" style="image-rendering:auto"></div>
+    <p class="hint" style="text-align:center;margin:-4px 0 10px">No celular? Copie o código e cole no app do seu banco, em <b>Pix copia e cola</b>.</p>
+    <div class="code"><span>${esc(data.qr_code)}</span><button type="button" id="copy">Copiar</button></div>
+    <div class="pix-wait"><span class="spin sm" aria-hidden="true"></span>Esperando o pagamento. Vale até ${ate}.</div>
+    <button class="ghost" type="button" id="later">Fechar e pagar depois</button>`;
   document.getElementById("copy").addEventListener("click", async e => {
-    try { await navigator.clipboard.writeText(code); e.target.textContent = "Copiado"; } catch (_) { e.target.textContent = "Não deu"; }
+    try { await navigator.clipboard.writeText(data.qr_code); e.target.textContent = "Copiado!"; } catch (_) { e.target.textContent = "Não deu"; }
   });
-  document.getElementById("paid").addEventListener("click", async () => {
-    const { error } = await sb.rpc("simulate_payment", { p_request: r.id });
-    sheet.hidden = true;
-    if (error) return toast(esc(errMsg(error)), true);
-    toast(`Pix de <b>${money(pixSplit(r.tip, r.ff).paga)}</b> confirmado. ${artist()} vê seu pedido em destaque.`);
-  });
-  document.getElementById("later").addEventListener("click", () => { sheet.hidden = true; toast("Pedido enviado. O Pix fica pendente em <b>Meus</b>."); });
+  document.getElementById("later").addEventListener("click", () => { close(); toast("Pedido na fila. O Pix fica pendente em <b>Meus</b>."); });
+}
+// Chamado quando o Supabase avisa que um pedido meu foi pago.
+function pixPaid(r) {
+  if (pixOpenId === r.id) { document.getElementById("sheet").hidden = true; pixOpenId = null; }
+  toast(`Pix de <b>${esc(r.song)}</b> confirmado! ${artist()} vê seu pedido em destaque.`);
 }
 
 /* ---------- Fila ---------- */
