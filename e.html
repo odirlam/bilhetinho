@@ -93,7 +93,11 @@ async function init() {
 
 async function loadReqs() {
   const { data } = await sb.from("requests").select("*").eq("event_id", ev.id).order("created_at");
-  reqs = data || [];
+  if (!data) return;
+  // Pix que foram pagos enquanto a página estava em segundo plano (no app do banco, por exemplo).
+  const was = new Map(reqs.map(r => [r.id, r.tip_status]));
+  reqs = data;
+  reqs.filter(r => r.user_id === me && was.get(r.id) === "pending" && r.tip_status === "paid").forEach(pixPaid);
 }
 async function loadSongs() {
   const { data } = await sb.from("songs").select("song, artist").eq("band_id", ev.band_id).order("song").limit(1500);
@@ -473,6 +477,18 @@ async function openPix(id) {
     try { await navigator.clipboard.writeText(data.qr_code); e.target.textContent = "Copiado!"; } catch (_) { e.target.textContent = "Não deu"; }
   });
   document.getElementById("later").addEventListener("click", () => { close(); toast("Pedido na fila. O Pix fica pendente em <b>Meus</b>."); });
+  // Reforço: enquanto o QR está aberto, confere a cada 4 segundos se o pagamento caiu.
+  const poll = setInterval(async () => {
+    if (pixOpenId !== r.id) return clearInterval(poll);
+    if (document.hidden) return;
+    const { data: cur } = await sb.from("requests").select("*").eq("id", r.id).maybeSingle();
+    if (cur && cur.tip_status === "paid" && pixOpenId === r.id) {
+      clearInterval(poll);
+      const i = reqs.findIndex(x => x.id === r.id);
+      if (i >= 0) reqs[i] = cur;
+      pixPaid(cur); refresh();
+    }
+  }, 4000);
 }
 // Chamado quando o Supabase avisa que um pedido meu foi pago.
 function pixPaid(r) {
