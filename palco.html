@@ -81,10 +81,10 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--muted)
 
 <script type="module">
 import { sb, configured, ensureSession, esc, brl, money, pixSplit, ago, fmtDay, fmtDist, MODE_NAME, STATUS_TXT, errMsg, qrDataUrl,
-         toast, store, notConfigured, sortQueue } from "/assets/common.js";
+         toast, store, notConfigured, sortQueue, norm } from "/assets/common.js";
 
 const root = document.getElementById("root");
-let me = null, ev = null, reqs = [], sortBy = store("palco_sort") || "votos", big = !!store("palco_big");
+let me = null, ev = null, reqs = [], repSet = null, sortBy = store("palco_sort") || "votos", big = !!store("palco_big");
 let showHeart = false, heartInfo = null, venueMsg = "", showRules = false, rulesDraft = null, pairTimer = null, pairChannel = null, seen = new Set();
 
 init();
@@ -199,8 +199,13 @@ async function startStage(event) {
     await sb.auth.signOut(); location.href = location.pathname;
   });
 
-  const { data } = await sb.from("requests").select("*").eq("event_id", ev.id).order("created_at");
+  const [{ data }, { data: rep }] = await Promise.all([
+    sb.from("requests").select("*").eq("event_id", ev.id).order("created_at"),
+    sb.from("songs").select("song").eq("band_id", ev.band_id).limit(1500)
+  ]);
   reqs = data || [];
+  // Sem repertório cadastrado, nada é marcado como "fora".
+  repSet = rep && rep.length ? new Set(rep.map(x => norm(x.song))) : null;
   reqs.forEach(r => seen.add(r.id));
   renderStage();
 
@@ -334,6 +339,7 @@ function renderStage() {
                       : `<div class="artist" style="font-weight:500;margin-top:4px;font-size:13px">Pedido de ${esc(r.from_name)}${r.mesa ? " · mesa " + esc(r.mesa) : ""}</div>`}
           <div class="tags">
             ${isFF(r) ? `<span class="pill ff">Fura-fila ${brl(r.tip)}</span>` : (r.tip_status === "paid" ? `<span class="pill pix">Pix ${brl(r.tip)}</span>` : "")}
+            ${repSet && !repSet.has(norm(r.song)) ? `<span class="pill off">Fora do repertório</span>` : ""}
             <span class="pill fila">${ago(r.created_at)}</span>
           </div>
         </div>

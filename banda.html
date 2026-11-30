@@ -31,6 +31,19 @@
 .paper .valid{margin-top:12px;font-size:11.5px;color:#7a7392;border-top:1px dashed #d8d0c0;padding-top:10px}
 .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .okbig{width:64px;height:64px;border-radius:50%;background:var(--ok);display:grid;place-items:center;color:#06210f;font-size:30px;font-weight:800}
+.rep-card{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:12px 14px;margin-top:10px}
+.rep-card .ic{font-size:24px}
+.rep-card b{display:block;font-size:15.5px}
+.rep-card span{font-size:12.5px;color:var(--muted)}
+.rep-list{margin-top:8px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.rep-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.rep-item:last-child{border-bottom:0}
+.rep-item div{flex:1;min-width:0}
+.rep-item b{display:block;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rep-item span{font-size:12px;color:var(--muted)}
+.rep-item button{flex:none;background:none;border:0;color:var(--muted);font-size:20px;line-height:1;padding:4px 6px}
+.rep-item button:hover{color:var(--bad)}
+textarea.inp{min-height:150px;resize:vertical;font-family:inherit;line-height:1.45}
 .back{background:none;border:0;color:var(--accent-2);font-weight:700;padding:0;margin-bottom:12px}
 @media print{
   body{background:#fff}
@@ -57,7 +70,7 @@ import { sb, configured, esc, brl, fmtDay, fmtTime, fmtDist, MODE_NAME, errMsg, 
 const body = document.getElementById("body");
 const params = new URLSearchParams(location.search);
 let pairCode = params.get("pair");
-let user = null, band = null, events = [];
+let user = null, band = null, events = [], songs = [];
 
 if (!configured) notConfigured(body); else init();
 
@@ -130,8 +143,12 @@ function bandNameView() {
 
 /* ---------- Eventos ---------- */
 async function loadEvents() {
-  const { data } = await sb.from("events").select("*").eq("band_id", user.id).order("starts_at");
+  const [{ data }, { data: rep }] = await Promise.all([
+    sb.from("events").select("*").eq("band_id", user.id).order("starts_at"),
+    sb.from("songs").select("id, song, artist").eq("band_id", user.id).order("song")
+  ]);
   events = data || [];
+  songs = rep || [];
 }
 const isLive = ev => Date.now() >= new Date(ev.starts_at).getTime() - 3 * 3600e3 && Date.now() <= new Date(ev.ends_at).getTime() + 3600e3;
 const isPast = ev => Date.now() > new Date(ev.ends_at).getTime() + 3600e3;
@@ -155,9 +172,73 @@ function listView() {
     <button class="cta" type="button" id="newEv">Criar evento</button>
     <div class="sec">Próximos</div>
     ${upcoming.length ? upcoming.map(evRow).join("") : `<div class="empty">Nenhum evento marcado.</div>`}
-    ${past.length ? `<details style="margin-top:12px"><summary>Eventos anteriores (${past.length})</summary><div style="margin-top:8px">${past.map(evRow).join("")}</div></details>` : ""}`;
+    ${past.length ? `<details style="margin-top:12px"><summary>Eventos anteriores (${past.length})</summary><div style="margin-top:8px">${past.map(evRow).join("")}</div></details>` : ""}
+    <div class="sec">Seu repertório</div>
+    <button type="button" class="rep-card" id="repBtn"><span class="ic" aria-hidden="true">🎸</span><div><b>${songs.length ? `${songs.length} ${songs.length === 1 ? "música" : "músicas"} no repertório` : "Cadastre seu repertório"}</b><span>${songs.length ? "A plateia vê essas músicas primeiro na busca." : "Opcional. A plateia vê suas músicas primeiro, mas pode pedir qualquer uma."}</span></div></button>`;
   document.getElementById("newEv").addEventListener("click", createView);
+  document.getElementById("repBtn").addEventListener("click", () => repView());
   body.querySelectorAll("[data-ev]").forEach(b => b.addEventListener("click", () => detailView(events.find(e => e.id === b.dataset.ev))));
+}
+
+/* ---------- Repertório ---------- */
+// Uma música por linha: "Música - Artista". Aceita também tab (copiado de planilha), " – ", " / " e ";".
+function parseSongs(text) {
+  return text.split(/\r?\n/).map(l => l.replace(/^\s*\d{1,3}[.)]\s+/, "").trim()).filter(Boolean).map(l => {
+    const m = l.split(/\t|\s+[-–—\/]\s+|\s*;\s*/);
+    return { song: m[0].trim().slice(0, 100), artist: (m.slice(1).join(" - ") || "").trim().slice(0, 80) };
+  }).filter(x => x.song);
+}
+
+function repView(filter = "") {
+  history.replaceState(null, "", "/banda");
+  body.innerHTML = `
+    <button class="back" type="button" id="back">← Seus eventos</button>
+    <h1 class="title">Seu repertório</h1>
+    <p class="lead">Quando alguém busca uma música, as do seu repertório aparecem primeiro, com o selo <b>No repertório</b>. Quem quiser ainda pode pedir qualquer outra, e no palco ela aparece marcada como <b>fora do repertório</b>.</p>
+    <div class="field" style="margin-bottom:0"><label for="repTxt">Adicionar músicas (uma por linha)</label>
+    <textarea class="inp" id="repTxt" placeholder="Eva - Rádio Táxi&#10;Take On Me - a-ha&#10;Menina Veneno - Ritchie"></textarea></div>
+    <p class="hint" style="margin:6px 0 10px">Escreva <b>Música - Artista</b>. Dá para colar a lista do WhatsApp ou de uma planilha (coluna da música e do artista).</p>
+    <button class="cta" type="button" id="repAdd">Adicionar ao repertório</button>
+    <div class="sec" style="display:flex;align-items:center;gap:8px">${songs.length} ${songs.length === 1 ? "música" : "músicas"}</div>
+    ${songs.length > 8 ? `<input class="inp" id="repFind" placeholder="Procurar no repertório" value="${esc(filter)}" autocomplete="off">` : ""}
+    <div id="repList"></div>
+    ${songs.length ? `<button class="ghost" type="button" id="repClear" style="margin-top:14px">Apagar o repertório inteiro</button>` : ""}`;
+  document.getElementById("back").addEventListener("click", listView);
+  const list = document.getElementById("repList");
+  function draw(q) {
+    const n = s => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    const shown = songs.filter(x => !q || n(x.song).includes(n(q)) || n(x.artist).includes(n(q)));
+    list.innerHTML = !songs.length ? `<div class="empty">Nenhuma música ainda. Sem repertório, a busca da plateia usa nossa lista de sugestões.</div>`
+      : shown.length ? `<div class="rep-list">${shown.map(x => `<div class="rep-item"><div><b>${esc(x.song)}</b><span>${esc(x.artist || "Sem artista")}</span></div><button type="button" data-del="${x.id}" aria-label="Tirar ${esc(x.song)} do repertório">×</button></div>`).join("")}</div>`
+      : `<div class="empty">Nenhuma música com “${esc(q)}”.</div>`;
+    list.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
+      b.disabled = true;
+      const { error } = await sb.rpc("remove_song", { p_song: b.dataset.del });
+      if (error) { b.disabled = false; return toast(errMsg(error), true); }
+      songs = songs.filter(x => x.id !== b.dataset.del);
+      repView(document.getElementById("repFind")?.value || "");
+    }));
+  }
+  draw(filter);
+  const find = document.getElementById("repFind");
+  if (find) { find.addEventListener("input", () => draw(find.value)); if (filter) { find.focus(); find.setSelectionRange(filter.length, filter.length); } }
+  document.getElementById("repAdd").addEventListener("click", async e => {
+    const items = parseSongs(document.getElementById("repTxt").value);
+    if (!items.length) return toast("Escreva pelo menos uma música, uma por linha.", true);
+    e.target.disabled = true; e.target.textContent = "Adicionando…";
+    const { data, error } = await sb.rpc("add_songs", { p_items: items });
+    if (error) { e.target.disabled = false; e.target.textContent = "Adicionar ao repertório"; return toast(errMsg(error), true); }
+    await loadEvents();
+    repView();
+    const rep = items.length - data;
+    toast(data ? `${data} ${data === 1 ? "música adicionada" : "músicas adicionadas"}${rep ? ` (${rep} já ${rep === 1 ? "estava" : "estavam"} na lista)` : ""}.` : "Essas músicas já estavam no repertório.");
+  });
+  document.getElementById("repClear")?.addEventListener("click", async () => {
+    if (!confirm(`Apagar as ${songs.length} músicas do repertório? Isso não tem volta.`)) return;
+    const { error } = await sb.rpc("clear_songs");
+    if (error) return toast(errMsg(error), true);
+    songs = []; repView(); toast("Repertório apagado.");
+  });
 }
 
 // Valor para <input type="datetime-local"> no fuso do aparelho.

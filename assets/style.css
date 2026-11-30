@@ -230,3 +230,15 @@ h1.title,h2.title{font-size:21px;margin:0 0 4px;text-wrap:balance}
 .mini-heart{position:relative;flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--heart);color:#fff}
 .mini-heart svg{width:17px;height:17px;animation:heartbeat 1.6s ease-in-out infinite}
 .mini-heart::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--heart);animation:heartwave 1.6s ease-out infinite}
+
+/* Repertório */
+.rep-tag{display:inline-block;font-style:normal;font-size:10.5px;font-weight:800;color:#06210f;background:var(--accent-2);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:2px}
+.rep-link{display:block;background:none;border:0;padding:0;margin-top:9px;color:var(--accent-2);font-weight:700;font-size:13.5px;text-align:left}
+.rep-note{margin-top:8px;font-size:12.5px;color:var(--gold);line-height:1.4}
+.rep-note button{background:none;border:0;padding:0;color:var(--accent-2);font-weight:700;font-size:12.5px;text-decoration:underline}
+.rep-sheet{margin-top:10px;max-height:52vh;overflow-y:auto;border:1px solid var(--line);border-radius:12px}
+.rep-sheet button{display:block;width:100%;text-align:left;background:var(--surface-2);border:0;border-bottom:1px solid var(--line);padding:11px 12px}
+.rep-sheet button:last-child{border-bottom:0}
+.rep-sheet b{display:block;font-size:15px}
+.rep-sheet span{font-size:12.5px;color:var(--muted)}
+.pill.off{background:rgba(255,194,75,.1);color:var(--gold);border:1px dashed rgba(255,194,75,.5)}

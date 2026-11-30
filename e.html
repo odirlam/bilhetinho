@@ -31,6 +31,7 @@ let draft = { song: null, query: "", msg: "", tip: 0, ff: false };
 const profile = { name: (store("perfil") || {}).name || "", mesa: "" };
 let needsProfile = false;
 let heart = null;
+let songs = [];  // repertório da banda/DJ (pode estar vazio)
 
 function fatal(msg) {
   app.innerHTML = `<div class="center"><a class="logo" href="/">Bilhetinho</a><p>${msg}</p></div>`;
@@ -66,7 +67,7 @@ async function init() {
   document.querySelectorAll(".nav button").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; render(); }));
   header();
 
-  await Promise.all([loadReqs(), loadVotes()]);
+  await Promise.all([loadReqs(), loadVotes(), loadSongs()]);
   heart = createHeart({
     getEv: () => ev, me, getBody: body, isOpen: () => tab === "coracao",
     getName: () => profile.name, getMesa: () => profile.mesa,
@@ -94,6 +95,11 @@ async function loadReqs() {
   const { data } = await sb.from("requests").select("*").eq("event_id", ev.id).order("created_at");
   reqs = data || [];
 }
+async function loadSongs() {
+  const { data } = await sb.from("songs").select("song, artist").eq("band_id", ev.band_id).order("song").limit(1500);
+  songs = data || [];
+}
+const inRep = song => songs.some(x => norm(x.song) === norm(song));
 async function loadVotes() {
   const { data } = await sb.from("votes").select("request_id");
   myVotes = new Set((data || []).map(v => v.request_id));
@@ -304,18 +310,26 @@ function updateSend() {
 function renderSongSlot() {
   const slot = document.getElementById("songSlot");
   if (draft.song) {
-    slot.innerHTML = `<div class="picked"><span class="vinyl" aria-hidden="true"></span><div><b>${esc(draft.song.song)}</b><span>${esc(draft.song.artist || "Pedido livre")}</span></div><button type="button" id="chg">Trocar</button></div>`;
+    const off = songs.length && !inRep(draft.song.song);
+    slot.innerHTML = `<div class="picked"><span class="vinyl" aria-hidden="true"></span><div><b>${esc(draft.song.song)}</b><span>${esc(draft.song.artist || "Pedido livre")}</span></div><button type="button" id="chg">Trocar</button></div>
+      ${off ? `<div class="rep-note">Essa não está no repertório de ${artist()}. Pode pedir, mas talvez não toque. <button type="button" id="seeRep2">Ver o repertório</button></div>` : ""}`;
+    document.getElementById("seeRep2")?.addEventListener("click", openRep);
     document.getElementById("chg").addEventListener("click", () => { draft.song = null; renderSongSlot(); updateSend(); setTimeout(() => document.getElementById("fSong")?.focus(), 0); });
     return;
   }
-  slot.innerHTML = `<input class="inp" id="fSong" autocomplete="off" placeholder="Nome da música ou do artista" value="${esc(draft.query)}" role="combobox" aria-expanded="false" aria-controls="sugg"><div class="sugg" id="sugg" role="listbox" hidden></div>`;
+  slot.innerHTML = `<input class="inp" id="fSong" autocomplete="off" placeholder="Nome da música ou do artista" value="${esc(draft.query)}" role="combobox" aria-expanded="false" aria-controls="sugg"><div class="sugg" id="sugg" role="listbox" hidden></div>
+    ${songs.length ? `<button type="button" class="rep-link" id="seeRep">🎸 Ver o repertório de ${artist()} (${songs.length} ${songs.length === 1 ? "música" : "músicas"})</button>` : ""}`;
+  document.getElementById("seeRep")?.addEventListener("click", openRep);
   const inp = document.getElementById("fSong"), box = document.getElementById("sugg");
   let hl = -1, items = [];
   function show() {
     const q = norm(inp.value);
     draft.query = inp.value;
     if (!q) { box.hidden = true; inp.setAttribute("aria-expanded", "false"); return; }
-    const fromCat = CATALOG.filter(([s, a]) => norm(s).includes(q) || norm(a).includes(q)).slice(0, 5).map(([s, a]) => ({ song: s, artist: a }));
+    // Repertório da banda primeiro; depois a nossa lista de sugestões.
+    const fromRep = songs.filter(x => norm(x.song).includes(q) || norm(x.artist).includes(q)).slice(0, 6).map(x => ({ song: x.song, artist: x.artist, rep: true }));
+    const fromCat = fromRep.concat(CATALOG.filter(([s, a]) => (norm(s).includes(q) || norm(a).includes(q)) && !fromRep.some(r => norm(r.song) === norm(s)))
+                                  .slice(0, songs.length ? 3 : 5).map(([s, a]) => ({ song: s, artist: a })));
     const fromQueue = reqs.filter(r => (r.status === "fila" || r.status === "tocando") && norm(r.song).includes(q) && !fromCat.some(c => norm(c.song) === norm(r.song)))
                           .slice(0, 2).map(r => ({ song: r.song, artist: r.artist }));
     items = fromCat.concat(fromQueue);
@@ -326,7 +340,7 @@ function renderSongSlot() {
                          : ` · <b style="color:var(--gold);display:inline">já na fila, ${ex.votes} votos. Toque para votar</b>`) : "";
       return it.free && !ex
         ? `<button type="button" role="option" data-i="${i}"><b>Pedir “${esc(it.song)}”</b><span>Não achou? Envie assim mesmo</span></button>`
-        : `<button type="button" role="option" data-i="${i}"><b>${esc(it.song)}</b><span>${esc(it.artist || "Pedido livre")}${extra}</span></button>`;
+        : `<button type="button" role="option" data-i="${i}"><b>${esc(it.song)}${it.rep || (songs.length && inRep(it.song)) ? ` <i class="rep-tag">No repertório</i>` : ""}</b><span>${esc(it.artist || "Pedido livre")}${extra}</span></button>`;
     }).join("");
     hl = -1; box.hidden = false; inp.setAttribute("aria-expanded", "true");
     box.querySelectorAll("button").forEach(b => b.addEventListener("mousedown", e => { e.preventDefault(); pick(items[+b.dataset.i]); }));
@@ -350,6 +364,38 @@ function renderSongSlot() {
     else return;
     btns.forEach((b, i) => b.classList.toggle("hl", i === hl));
   });
+}
+
+// Lista completa do repertório, com busca. Tocar numa música escolhe ela.
+function openRep() {
+  const sheet = document.getElementById("sheet"), card = document.getElementById("sheetCard");
+  card.innerHTML = `
+    <h3>Repertório de ${artist()}</h3>
+    <p class="lead" style="margin:0 0 10px">Toque numa música para pedir. Também vale pedir uma que não está aqui.</p>
+    <input class="inp" id="repQ" placeholder="Procurar música ou artista" autocomplete="off">
+    <div class="rep-sheet" id="repL"></div>
+    <button class="ghost" type="button" id="repClose">Fechar</button>`;
+  sheet.hidden = false;
+  const L = document.getElementById("repL"), Q = document.getElementById("repQ");
+  function draw() {
+    const q = norm(Q.value);
+    const shown = songs.filter(x => !q || norm(x.song).includes(q) || norm(x.artist).includes(q));
+    L.innerHTML = shown.length ? shown.map((x, i) => {
+      const ex = findActive(x.song);
+      return `<button type="button" data-i="${songs.indexOf(x)}"><b>${esc(x.song)}</b><span>${esc(x.artist || "")}${ex ? (ex.status === "tocando" ? " · tocando agora" : ` · já na fila, ${ex.votes} votos`) : ""}</span></button>`;
+    }).join("") : `<div class="empty" style="margin:10px 0">Nenhuma música com “${esc(Q.value)}” no repertório. Feche e peça pelo campo de busca, se quiser.</div>`;
+    L.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+      const x = songs[+b.dataset.i];
+      sheet.hidden = true;
+      const ex = findActive(x.song);
+      if (ex) return voteFromSearch(ex);
+      draft.song = { song: x.song, artist: x.artist }; draft.query = "";
+      renderSongSlot(); updateSend();
+    }));
+  }
+  Q.addEventListener("input", draw);
+  document.getElementById("repClose").addEventListener("click", () => { sheet.hidden = true; });
+  draw();
 }
 
 async function voteFromSearch(r) {
