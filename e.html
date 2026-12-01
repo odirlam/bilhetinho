@@ -331,7 +331,8 @@ function renderPedir() {
 function updateSend() {
   const b = document.getElementById("send");
   if (!b) return;
-  b.disabled = !draft.song || !profile.name.trim() || eventWindow(ev) !== "aberto";
+  // Vale a música escolhida na lista OU o que a pessoa digitou (2 letras ou mais).
+  b.disabled = !(draft.song || draft.query.trim().length >= 2) || !profile.name.trim() || eventWindow(ev) !== "aberto";
   b.textContent = sendLabel();
   const sum = document.getElementById("pixSum");
   if (sum) sum.innerHTML = pixSummary();
@@ -355,6 +356,7 @@ function renderSongSlot() {
   function show() {
     const q = norm(inp.value);
     draft.query = inp.value;
+    updateSend();
     if (!q) { box.hidden = true; inp.setAttribute("aria-expanded", "false"); return; }
     // Repertório da banda primeiro; depois a nossa lista de sugestões.
     const fromRep = songs.filter(x => norm(x.song).includes(q) || norm(x.artist).includes(q)).slice(0, 6).map(x => ({ song: x.song, artist: x.artist, rep: true }));
@@ -441,8 +443,27 @@ async function voteFromSearch(r) {
 }
 
 let sending = false;
+// Digitou e não tocou na sugestão? Usa o texto digitado. Se bater com uma música
+// conhecida (repertório ou lista), aproveita o artista; se já está na fila, vira voto.
+function songFromQuery() {
+  const t = draft.query.trim().replace(/\s+/g, " ").slice(0, 100);
+  if (t.length < 2) return null;
+  const q = norm(t);
+  const rep = songs.find(x => norm(x.song) === q);
+  if (rep) return { song: rep.song, artist: rep.artist };
+  const cat = CATALOG.find(([s]) => norm(s) === q);
+  if (cat) return { song: cat[0], artist: cat[1] };
+  return { song: t, artist: "" };
+}
 async function submit() {
-  if (!draft.song || sending) return;
+  if (sending) return;
+  if (!draft.song) {
+    const typed = songFromQuery();
+    if (!typed) return;
+    const ex = findActive(typed.song);
+    if (ex) { draft.query = ""; renderSongSlot(); return voteFromSearch(ex); }
+    draft.song = typed; draft.query = ""; renderSongSlot();
+  }
   sending = true;
   const btn = document.getElementById("send"); btn.disabled = true; btn.textContent = "Enviando…";
   try {
