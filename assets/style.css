@@ -251,3 +251,15 @@ h1.title,h2.title{font-size:21px;margin:0 0 4px;text-wrap:balance}
 .spin.sm{width:14px;height:14px;border-width:2px;margin:0;display:inline-block;vertical-align:-2px;margin-right:8px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .pix-wait{text-align:center;font-size:13px;color:var(--muted);margin:14px 0 10px}
+
+/* Fura-fila: botão com contorno vermelho e aviso */
+.tips button.ff{border:2px solid var(--heart);color:#fff;background:rgba(255,59,92,.08)}
+.tips button.ff small{color:var(--heart)}
+.tips button.ff[aria-pressed="true"]{background:var(--heart);border-color:var(--heart);color:#fff;box-shadow:0 0 0 3px rgba(255,59,92,.3)}
+.tips button.ff[aria-pressed="true"] small{color:#fff}
+.ff-pop{text-align:center;padding:4px 4px 14px}
+.ff-pop .ff-ic{width:56px;height:56px;margin:0 auto 8px;border-radius:50%;background:rgba(255,59,92,.15);border:2px solid var(--heart);display:grid;place-items:center;font-size:28px}
+.ff-pop h3{font-size:22px;margin:0 0 6px}
+.ff-pop p{font-size:16px;line-height:1.45;margin:0 0 10px}
+.ff-pop .ff-price{font-size:34px;font-weight:800;color:var(--heart);margin:6px 0 4px}
+.cta.ff-yes{background:var(--heart)}

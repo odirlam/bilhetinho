@@ -236,13 +236,33 @@ function ruleText() {
   if (ev.pix_mode === "destaque") return `<b>${artist()}:</b> o Pix vai direto para o artista e destaca seu pedido na tela. A ordem continua pelos votos.`;
   if (ev.pix_mode === "prioridade") return `<b>${artist()}:</b> pedidos com Pix ganham uma pequena prioridade na fila (valem 2 votos a mais). Quem decide o que toca é o artista.`;
   const left = Math.max(0, ev.ff_limit - ffUsedThisHour());
-  return `<b>${artist()}:</b> o fura-fila custa ${brl(ev.ff_price)} e coloca seu pedido no topo. Limite de ${ev.ff_limit} por hora: ${left ? (left === 1 ? "resta 1" : "restam " + left) : "esgotado nesta hora"}.`;
+  return `<b>${artist()}:</b> o fura-fila custa ${money(ev.ff_price)} e coloca seu pedido no topo. Limite de ${ev.ff_limit} por hora: ${left ? (left === 1 ? "resta 1" : "restam " + left) : "esgotado nesta hora"}.`;
 }
 function tipOptions() {
-  if (ev.pix_mode !== "furafila") return [0, 5, 10, 20].map(v => ({ v, label: v ? "R$ " + v : "Sem Pix" }));
+  if (ev.pix_mode !== "furafila") return [0, 5, 10, 20].map(v => ({ v, label: v ? money(v) : "Sem Pix" }));
   const full = ffUsedThisHour() >= ev.ff_limit;
-  return [{ v: 0, label: "Sem Pix" }, { v: 5, label: "R$ 5", sub: "gorjeta" }, { v: 10, label: "R$ 10", sub: "gorjeta" },
-          { v: ev.ff_price, label: "R$ " + ev.ff_price, sub: full ? "esgotado" : "fura-fila", ff: true, off: full }];
+  return [{ v: 0, label: "Sem Pix" }, { v: 5, label: money(5), sub: "gorjeta" }, { v: 10, label: money(10), sub: "gorjeta" },
+          { v: ev.ff_price, label: money(ev.ff_price), sub: full ? "esgotado" : "⚡ fura-fila", ff: true, off: full }];
+}
+// Aviso antes de escolher o fura-fila: deixa claro o que é e quanto custa.
+function confirmFF(onYes) {
+  const sheet = document.getElementById("sheet"), card = document.getElementById("sheetCard");
+  const { paga, banda } = pixSplit(ev.ff_price, true);
+  const left = Math.max(0, ev.ff_limit - ffUsedThisHour());
+  card.innerHTML = `
+    <div class="ff-pop">
+      <div class="ff-ic" aria-hidden="true">⚡</div>
+      <h3>Isto é o fura-fila</h3>
+      <p>Seu pedido vai <b>direto para o topo da fila</b>, na frente dos outros.</p>
+      <div class="ff-price">${money(paga)}</div>
+      <p class="hint" style="margin:0 0 4px">${artist()} recebe ${money(banda)}. ${left === 1 ? "Resta só 1 nesta hora." : `Restam ${left} nesta hora.`}</p>
+      <p class="hint" style="margin:0">Quem decide o que toca é sempre o artista.</p>
+    </div>
+    <button class="cta ff-yes" type="button" id="ffYes">Quero furar a fila</button>
+    <button class="ghost" type="button" id="ffNo">Voltar</button>`;
+  sheet.hidden = false;
+  document.getElementById("ffYes").addEventListener("click", () => { sheet.hidden = true; onYes(); });
+  document.getElementById("ffNo").addEventListener("click", () => { sheet.hidden = true; });
 }
 function sendLabel() {
   if (!draft.tip) return "Enviar pedido";
@@ -285,20 +305,25 @@ function renderPedir() {
       <span class="lbl" id="tipLbl">Pix para ${artist()} (opcional)</span>
       <div class="rule-banner">${ruleText()}</div>
       <div class="tips" role="group" aria-labelledby="tipLbl">
-        ${tipOptions().map(o => `<button type="button" data-tip="${o.v}" data-ff="${o.ff ? 1 : 0}" aria-pressed="${draft.tip === o.v && draft.ff === !!o.ff}" ${o.off ? "disabled" : ""}>${o.label}${o.sub ? `<small>${o.sub}</small>` : ""}</button>`).join("")}
+        ${tipOptions().map(o => `<button type="button" data-tip="${o.v}" data-ff="${o.ff ? 1 : 0}" ${o.ff ? 'class="ff"' : ""} aria-pressed="${draft.tip === o.v && draft.ff === !!o.ff}" ${o.off ? "disabled" : ""}>${o.label}${o.sub ? `<small>${o.sub}</small>` : ""}</button>`).join("")}
       </div>
       <div class="hint" id="pixSum" style="margin-top:8px;font-size:13px">${pixSummary()}</div>
     </div>
     <button class="cta" id="send" type="button" disabled>${sendLabel()}</button>
-    <p class="hint" style="text-align:center;margin-top:12px">Pix em modo de teste: nenhum pagamento de verdade acontece.</p>`;
+    ${ev.pix_mode !== "off" ? `<p class="hint" style="text-align:center;margin-top:12px">Pagamento por Pix, pelo Mercado Pago.</p>` : ""}`;
   renderSongSlot();
   const fMsg = document.getElementById("fMsg");
   fMsg.addEventListener("input", () => { draft.msg = fMsg.value; document.getElementById("msgCount").textContent = fMsg.value.length + "/80"; });
   document.getElementById("chgMe").addEventListener("click", () => { tab = "voce"; render(); });
-  body().querySelectorAll("[data-tip]").forEach(b => b.addEventListener("click", () => {
-    draft.tip = +b.dataset.tip; draft.ff = b.dataset.ff === "1";
+  const pick = (tip, ff) => {
+    draft.tip = tip; draft.ff = ff;
     body().querySelectorAll("[data-tip]").forEach(x => x.setAttribute("aria-pressed", String(+x.dataset.tip === draft.tip && (x.dataset.ff === "1") === draft.ff)));
     updateSend();
+  };
+  body().querySelectorAll("[data-tip]").forEach(b => b.addEventListener("click", () => {
+    const ff = b.dataset.ff === "1";
+    if (ff && !draft.ff) return confirmFF(() => pick(+b.dataset.tip, true));
+    pick(+b.dataset.tip, ff);
   }));
   document.getElementById("send").addEventListener("click", submit);
   updateSend();
