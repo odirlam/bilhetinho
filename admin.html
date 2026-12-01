@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1B1830">
+<meta name="robots" content="noindex, nofollow">
+<title>Bilhetinho · Administração</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/style.css">
+<style>
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 60px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.top .logo{font-size:22px}
+.top .tag{font-size:12px;font-weight:800;color:var(--gold);border:1px solid rgba(255,194,75,.5);border-radius:999px;padding:2px 10px}
+.top .sp{flex:1}
+.top button{background:none;border:0;color:var(--muted);font-weight:700;font-size:14px}
+.atabs{display:flex;gap:6px;margin:16px 0 18px;border:1px solid var(--line);border-radius:14px;padding:5px;background:var(--surface)}
+.atabs button{flex:1;border:0;background:none;color:var(--muted);font-weight:800;font-size:15px;padding:11px 4px;border-radius:10px}
+.atabs button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:18px}
+@media(min-width:620px){.kpis{grid-template-columns:repeat(4,1fr)}}
+.kpi{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:12px 14px}
+.kpi span{display:block;font-size:12.5px;color:var(--muted);font-weight:700}
+.kpi b{display:block;font-size:22px;margin-top:2px}
+.kpi.gold b{color:var(--gold)} .kpi.green b{color:var(--accent-2)}
+.row{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:13px 14px;margin-bottom:10px}
+.row h3{margin:0;font-size:16.5px}
+.row .meta{font-size:13px;color:var(--muted);margin-top:2px}
+.row .nums{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 14px;margin-top:10px;font-size:14px}
+@media(min-width:620px){.row .nums{grid-template-columns:repeat(4,1fr)}}
+.row .nums span{color:var(--muted);font-size:12px;display:block}
+.row .nums b.pay{color:var(--gold)}
+.badge{display:inline-block;font-size:11.5px;font-weight:800;border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:2px}
+.badge.agora{background:rgba(58,214,201,.15);color:var(--accent-2)}
+.badge.agendado{background:rgba(255,194,75,.12);color:var(--gold)}
+.badge.terminou{background:rgba(166,159,200,.15);color:var(--muted)}
+.mail{color:var(--accent-2);text-decoration:none;word-break:break-all}
+.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+.toolbar .sp{flex:1}
+.toolbar button{border:1px solid var(--line);background:var(--surface-2);color:var(--text);border-radius:10px;padding:9px 14px;font-weight:700;font-size:14px}
+.sec-t{font-size:13px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:18px 0 8px}
+.login{max-width:400px;margin:40px auto 0}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="center" style="min-height:50vh"><p>Carregando…</p></div></div>
+
+<script src="/assets/vendor/supabase.js"></script>
+<script type="module">
+import { sb, esc, toast, money, fmtDay, fmtTime, notConfigured } from "/assets/common.js";
+
+const app = document.getElementById("app");
+let tab = "financeiro";
+const n = v => Number(v || 0);
+const dia = d => new Date(d + "T12:00:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+const quando = d => `${fmtDay(d)} · ${fmtTime(d)}`;
+
+if (!sb) { notConfigured(app); } else { start(); }
+
+async function start() {
+  const { data: { session } } = await sb.auth.getSession();
+  const real = session && !session.user.is_anonymous;
+  if (!real) return loginView();
+  const { data: ok } = await sb.rpc("is_admin");
+  if (!ok) return denied(session.user.email);
+  render();
+}
+
+/* ---------- Entrar ---------- */
+function loginView() {
+  app.innerHTML = `
+    <div class="login">
+      <div class="logo" style="font-size:26px">Bilhetinho</div>
+      <h1 class="title" style="margin-top:14px">Área administrativa</h1>
+      <p class="lead">Acesso restrito à equipe do Bilhetinho.</p>
+      <div class="field"><label for="em">E-mail</label><input class="inp" id="em" type="email" autocomplete="username" inputmode="email"></div>
+      <div class="field"><label for="pw">Senha</label><input class="inp" id="pw" type="password" autocomplete="current-password"></div>
+      <button class="cta" type="button" id="go">Entrar</button>
+      <p class="hint" style="margin-top:16px;text-align:center">Primeiro acesso ou esqueceu a senha?<br><button type="button" class="link-like" id="magic">Receber um link de acesso por e-mail</button></p>
+    </div>`;
+  const em = document.getElementById("em"), pw = document.getElementById("pw");
+  pw.addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("go").click(); });
+  document.getElementById("go").addEventListener("click", async e => {
+    if (!em.value || !pw.value) return toast("Preencha e-mail e senha.", true);
+    e.target.disabled = true; e.target.textContent = "Entrando…";
+    const { error } = await sb.auth.signInWithPassword({ email: em.value.trim(), password: pw.value });
+    if (error) { e.target.disabled = false; e.target.textContent = "Entrar"; return toast("E-mail ou senha incorretos. Se ainda não criou uma senha, use o link por e-mail.", true); }
+    start();
+  });
+  document.getElementById("magic").addEventListener("click", async () => {
+    const email = em.value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Digite seu e-mail primeiro.", true);
+    const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + "/admin" } });
+    if (error) return toast(/rate/i.test(error.message) ? "Muitos e-mails enviados. Tente de novo em alguns minutos." : "Não deu para enviar o link agora.", true);
+    toast("Link enviado. Abra o e-mail neste aparelho. Depois de entrar, crie sua senha na aba Conta.");
+  });
+}
+
+function denied(email) {
+  app.innerHTML = `
+    <div class="login center">
+      <h1 class="title">Acesso restrito</h1>
+      <p class="lead">A conta <b>${esc(email || "")}</b> não tem acesso à área administrativa.</p>
+      <button class="ghost" type="button" id="out">Sair e entrar com outra conta</button>
+    </div>`;
+  document.getElementById("out").addEventListener("click", async () => { await sb.auth.signOut(); loginView(); });
+}
+
+/* ---------- Painel ---------- */
+async function render() {
+  app.innerHTML = `
+    <div class="top"><span class="logo">Bilhetinho</span><span class="tag">ADMIN</span><span class="sp"></span><button type="button" id="out">Sair</button></div>
+    <div class="atabs" role="group" aria-label="Seções">
+      ${[["financeiro", "Financeiro"], ["eventos", "Eventos"], ["bandas", "Bandas"], ["conta", "Conta"]]
+        .map(([k, t]) => `<button type="button" data-t="${k}" aria-pressed="${tab === k}">${t}</button>`).join("")}
+    </div>
+    <div id="sec"><div class="center" style="min-height:30vh"><p>Carregando…</p></div></div>`;
+  document.getElementById("out").addEventListener("click", async () => { await sb.auth.signOut(); loginView(); });
+  app.querySelectorAll("[data-t]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.t; render(); }));
+  const sec = document.getElementById("sec");
+  try {
+    if (tab === "financeiro") await finance(sec);
+    else if (tab === "eventos") await events(sec);
+    else if (tab === "bandas") await bands(sec);
+    else account(sec);
+  } catch (e) {
+    sec.innerHTML = `<div class="empty">Não deu para carregar agora. ${esc(e.message || "")}</div>`;
+  }
+}
+
+async function call(fn) {
+  const { data, error } = await sb.rpc(fn);
+  if (error) throw new Error(/sem_acesso/.test(error.message) ? "Sem acesso." : error.message);
+  return data || [];
+}
+
+async function finance(sec) {
+  const rows = await call("admin_finance");
+  const t = rows.reduce((a, r) => ({ pago: a.pago + n(r.publico_pagou), banda: a.banda + n(r.repassar_banda), taxa: a.taxa + n(r.taxa_mercado_pago), app: a.app + n(r.fica_para_o_app), pix: a.pix + n(r.pix_pagos) }), { pago: 0, banda: 0, taxa: 0, app: 0, pix: 0 });
+  sec.innerHTML = `
+    <div class="kpis">
+      <div class="kpi"><span>Público pagou</span><b>${money(t.pago)}</b></div>
+      <div class="kpi gold"><span>Repassar às bandas</span><b>${money(t.banda)}</b></div>
+      <div class="kpi"><span>Taxa Mercado Pago</span><b>${money(t.taxa)}</b></div>
+      <div class="kpi green"><span>Fica para o app</span><b>${money(t.app)}</b></div>
+    </div>
+    <div class="toolbar"><span class="hint" style="margin:0">${t.pix} ${t.pix === 1 ? "Pix pago" : "Pix pagos"} em ${rows.length} ${rows.length === 1 ? "evento" : "eventos"}</span><span class="sp"></span>${rows.length ? `<button type="button" id="csv">Baixar planilha (CSV)</button>` : ""}</div>
+    ${rows.length ? rows.map(r => `
+      <div class="row">
+        <h3>${esc(r.banda)}</h3>
+        <div class="meta">${esc(r.evento)} · ${dia(r.dia)}</div>
+        <div class="nums">
+          <div><span>Pix pagos</span>${r.pix_pagos}</div>
+          <div><span>Público pagou</span>${money(r.publico_pagou)}</div>
+          <div><span>Repassar à banda</span><b class="pay">${money(r.repassar_banda)}</b></div>
+          <div><span>Fica para o app</span>${money(r.fica_para_o_app)}</div>
+        </div>
+      </div>`).join("") : `<div class="empty">Nenhum Pix pago ainda.</div>`}`;
+  document.getElementById("csv")?.addEventListener("click", () => {
+    const head = ["Data", "Banda", "Evento", "Pix pagos", "Público pagou", "Repassar à banda", "Taxa Mercado Pago", "Fica para o app"];
+    const num = v => n(v).toFixed(2).replace(".", ",");
+    const lines = rows.map(r => [dia(r.dia), r.banda, r.evento, r.pix_pagos, num(r.publico_pagou), num(r.repassar_banda), num(r.taxa_mercado_pago), num(r.fica_para_o_app)]);
+    const csv = [head, ...lines].map(l => l.map(c => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
+    a.download = `bilhetinho-repasses-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+  });
+}
+
+async function events(sec) {
+  const rows = await call("admin_events");
+  const groups = [["agora", "Acontecendo agora"], ["agendado", "Agendados"], ["terminou", "Terminaram nas últimas 24 horas"]];
+  const label = { agora: "Agora", agendado: "Agendado", terminou: "Terminou" };
+  const pix = { destaque: "Pix só destaca", prioridade: "Pix dá prioridade", furafila: "Fura-fila" };
+  sec.innerHTML = rows.length ? groups.map(([k, t]) => {
+    const list = rows.filter(r => r.situacao === k);
+    if (!list.length) return "";
+    return `<div class="sec-t">${t} (${list.length})</div>` + list.map(r => `
+      <div class="row">
+        <h3>${esc(r.evento)}<span class="badge ${r.situacao}">${label[r.situacao]}</span></h3>
+        <div class="meta">${esc(r.banda)}${r.local ? " · " + esc(r.local) : ""}</div>
+        <div class="meta">${quando(r.starts_at)} até ${fmtTime(r.ends_at)} · ${pix[r.pix_mode] || r.pix_mode}</div>
+        <div class="nums">
+          <div><span>Pedidos</span>${r.pedidos}</div>
+          <div><span>Pix pagos</span>${r.pix_pagos}</div>
+          <div><span>Valor pago</span>${money(r.valor_pago)}</div>
+          <div><span>Link</span><a class="mail" href="/e/${encodeURIComponent(r.slug)}" target="_blank" rel="noopener">abrir</a></div>
+        </div>
+      </div>`).join("");
+  }).join("") : `<div class="empty">Nenhum evento agendado ou acontecendo agora.</div>`;
+}
+
+async function bands(sec) {
+  const rows = await call("admin_bands");
+  sec.innerHTML = `
+    <div class="toolbar"><span class="hint" style="margin:0">${rows.length} ${rows.length === 1 ? "banda ou DJ cadastrado" : "bandas e DJs cadastrados"}</span><span class="sp"></span>${rows.length ? `<button type="button" id="cp">Copiar e-mails</button>` : ""}</div>
+    ${rows.length ? rows.map(r => `
+      <div class="row">
+        <h3>${esc(r.nome)}</h3>
+        <div class="meta"><a class="mail" href="mailto:${esc(r.email || "")}">${esc(r.email || "sem e-mail")}</a></div>
+        <div class="nums">
+          <div><span>Cadastro</span>${new Date(r.cadastro).toLocaleDateString("pt-BR")}</div>
+          <div><span>Eventos</span>${r.eventos}</div>
+          <div><span>Próximo evento</span>${r.proximo_evento ? quando(r.proximo_evento) : "—"}</div>
+          <div><span>Repertório</span>${r.musicas_repertorio} ${r.musicas_repertorio === 1 ? "música" : "músicas"}</div>
+        </div>
+      </div>`).join("") : `<div class="empty">Nenhuma banda cadastrada ainda.</div>`}`;
+  document.getElementById("cp")?.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(rows.map(r => r.email).filter(Boolean).join(", ")); toast("E-mails copiados."); }
+    catch (_) { toast("Não deu para copiar neste navegador.", true); }
+  });
+}
+
+function account(sec) {
+  sec.innerHTML = `
+    <div class="row">
+      <h3>Criar ou trocar a senha</h3>
+      <p class="meta" style="margin:4px 0 12px">Com a senha você entra aqui sem precisar do link por e-mail. Mínimo de 8 caracteres.</p>
+      <div class="field"><label for="np">Nova senha</label><input class="inp" id="np" type="password" autocomplete="new-password"></div>
+      <div class="field"><label for="np2">Repita a senha</label><input class="inp" id="np2" type="password" autocomplete="new-password"></div>
+      <button class="cta" type="button" id="save">Salvar senha</button>
+    </div>`;
+  document.getElementById("save").addEventListener("click", async e => {
+    const a = document.getElementById("np").value, b = document.getElementById("np2").value;
+    if (a.length < 8) return toast("Use pelo menos 8 caracteres.", true);
+    if (a !== b) return toast("As duas senhas não são iguais.", true);
+    e.target.disabled = true;
+    const { error } = await sb.auth.updateUser({ password: a });
+    e.target.disabled = false;
+    if (error) return toast(/reauth|recent/i.test(error.message) ? "Por segurança, entre de novo pelo link do e-mail e tente outra vez." : "Não deu para salvar: " + esc(error.message), true);
+    document.getElementById("np").value = document.getElementById("np2").value = "";
+    toast("Senha salva. Da próxima vez, entre com e-mail e senha.");
+  });
+}
+</script>
+</body>
+</html>
