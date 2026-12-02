@@ -98,6 +98,7 @@ async function loadReqs() {
   const was = new Map(reqs.map(r => [r.id, r.tip_status]));
   reqs = data;
   reqs.filter(r => r.user_id === me && was.get(r.id) === "pending" && r.tip_status === "paid").forEach(pixPaid);
+  reqs.filter(r => r.user_id === me && was.get(r.id) === "paid" && r.tip_status === "refunded").forEach(pixRefunded);
 }
 async function loadSongs() {
   const { data } = await sb.from("songs").select("song, artist").eq("band_id", ev.band_id).order("song").limit(1500);
@@ -125,6 +126,7 @@ function onReqChange(p) {
     const before = i >= 0 ? reqs[i] : null;
     if (i >= 0) reqs[i] = p.new; else reqs.push(p.new);
     if (p.new.user_id === me && before && before.tip_status !== "paid" && p.new.tip_status === "paid") pixPaid(p.new);
+    if (p.new.user_id === me && before && before.tip_status === "paid" && p.new.tip_status === "refunded") pixRefunded(p.new);
     if (p.new.user_id === me && before && before.status !== p.new.status) {
       const s = p.new.song;
       if (p.new.status === "tocando") toast(`${artist()} vai tocar <b>${esc(s)}</b> agora!`);
@@ -536,6 +538,10 @@ async function openPix(id) {
     }
   }, 4000);
 }
+// O Pix voltou para a pessoa (banda não tinha a música, ou fura-fila que não tocou).
+function pixRefunded(r) {
+  toast(`Seu ${r.ff ? "fura-fila" : "Pix"} de ${money(pixSplit(r.tip, r.ff).paga)} foi <b>devolvido</b> para a sua conta.`);
+}
 // Chamado quando o Supabase avisa que um pedido meu foi pago.
 function pixPaid(r) {
   if (pixOpenId === r.id) { document.getElementById("sheet").hidden = true; pixOpenId = null; }
@@ -581,7 +587,7 @@ function renderMeus() {
           ${r.message ? `<div class="meta" style="margin-top:4px">“${esc(r.message)}”</div>` : ""}
           <div class="tags">
             <span class="pill ${r.status}">${STATUS_TXT[r.status]}</span>
-            ${r.tip ? `<span class="pill ${r.ff && r.tip_status === "paid" ? "ff" : "pix"}">${r.ff ? "Fura-fila" : "Pix"} ${brl(r.tip)} ${r.tip_status === "paid" ? "pago" : "pendente"}</span>` : ""}
+            ${r.tip ? `<span class="pill ${r.ff && r.tip_status === "paid" ? "ff" : "pix"}">${r.ff ? "Fura-fila" : "Pix"} ${brl(r.tip)} ${{ paid: "pago", refunded: "devolvido" }[r.tip_status] || "pendente"}</span>` : ""}
           </div>
         </div>
         ${r.tip && r.tip_status === "pending" && r.status === "fila" ? `<button class="btn" type="button" data-pay="${r.id}">Pagar</button>` : ""}

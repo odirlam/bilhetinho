@@ -35,6 +35,7 @@
 .badge{display:inline-block;font-size:11.5px;font-weight:800;border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:2px}
 .badge.agora{background:rgba(58,214,201,.15);color:var(--accent-2)}
 .badge.agendado{background:rgba(255,194,75,.12);color:var(--gold)}
+.badge.falhou{background:rgba(255,77,77,.15);color:#ff8b8b}
 .badge.terminou{background:rgba(166,159,200,.15);color:var(--muted)}
 .mail{color:var(--accent-2);text-decoration:none;word-break:break-all}
 .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:12px}
@@ -157,7 +158,9 @@ async function finance(sec) {
           <div><span>Repassar à banda</span><b class="pay">${money(r.repassar_banda)}</b></div>
           <div><span>Fica para o app</span>${money(r.fica_para_o_app)}</div>
         </div>
-      </div>`).join("") : `<div class="empty">Nenhum Pix pago ainda.</div>`}`;
+      </div>`).join("") : `<div class="empty">Nenhum Pix pago ainda.</div>`}
+    <div id="refunds"></div>`;
+  refundsBox(document.getElementById("refunds"));
   document.getElementById("csv")?.addEventListener("click", () => {
     const head = ["Data", "Banda", "Evento", "Pix pagos", "Público pagou", "Repassar à banda", "Taxa Mercado Pago", "Fica para o app"];
     const num = v => n(v).toFixed(2).replace(".", ",");
@@ -167,6 +170,35 @@ async function finance(sec) {
     a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
     a.download = `bilhetinho-repasses-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
+  });
+}
+
+// Devoluções: as feitas e as que falharam (com botão para tentar de novo).
+async function refundsBox(box) {
+  let rows = [];
+  try { rows = await call("admin_refunds"); } catch (_) { return; }   // 008 ainda não aplicado
+  if (!rows.length) return;
+  const failed = rows.filter(r => r.situacao === "falhou");
+  const total = rows.filter(r => r.situacao !== "falhou").reduce((a, r) => a + n(r.valor), 0);
+  box.innerHTML = `
+    <div class="sec-t">Devoluções (${money(total)} devolvidos)</div>
+    ${failed.length ? `<div class="row" style="border-color:rgba(255,77,77,.5)">
+        <h3>${failed.length} ${failed.length === 1 ? "devolução falhou" : "devoluções falharam"}</h3>
+        <p class="meta" style="margin:4px 0 10px">Normalmente é falta de saldo na conta do Mercado Pago. O app tenta de novo a cada 10 minutos, ou você pode tentar agora.</p>
+        <button class="cta" type="button" id="retry">Tentar devolver agora</button></div>` : ""}
+    ${rows.map(r => `
+      <div class="row">
+        <h3>${esc(r.musica)}<span class="badge ${r.situacao === "falhou" ? "falhou" : r.situacao === "devolvido" ? "terminou" : "agendado"}">${r.situacao}</span></h3>
+        <div class="meta">${esc(r.quem_pediu || "")} · ${esc(r.banda)} · ${esc(r.evento)}</div>
+        <div class="meta">${r.tipo} de ${money(r.valor)}${r.quando ? " · " + quando(r.quando) : ""}</div>
+        ${r.erro && r.situacao === "falhou" ? `<div class="meta" style="color:#ff8b8b">Motivo: ${esc(r.erro)}</div>` : ""}
+      </div>`).join("")}`;
+  document.getElementById("retry")?.addEventListener("click", async e => {
+    e.target.disabled = true; e.target.textContent = "Tentando…";
+    const { data, error } = await sb.functions.invoke("pix-refund", { body: {} });
+    const ok = (data?.resultado || []).filter(x => x.ok).length;
+    toast(error ? "Não deu para falar com o Mercado Pago agora." : ok ? `${ok} ${ok === 1 ? "devolução feita" : "devoluções feitas"}.` : "Ainda não deu. Veja o motivo em cada item.", !!error || !ok);
+    render();
   });
 }
 
