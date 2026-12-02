@@ -53,6 +53,7 @@ export function createHeart({ getEv, me, getBody, isOpen, setBadge, getName, get
   let deck = [], matches = [], chatMatch = null, chatMsgs = [];
   let coords = null, adult = false, form = { gender: null, interest: null, nickname: "", find: "", photo: null };
   const urls = {};               // user_id -> URL assinada da foto
+  const shown = new Set();       // matches que já ganharam a tela grande "Deu match!"
 
   const ev = () => getEv();
   const body = () => getBody();
@@ -74,10 +75,15 @@ export function createHeart({ getEv, me, getBody, isOpen, setBadge, getName, get
     sb.channel("coracao-" + ev().id + "-" + me)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "heart_matches", filter: "event_id=eq." + ev().id }, async p => {
         if (![p.new.user_a, p.new.user_b].includes(me)) return;
-        await loadMatches();
+        await Promise.all([loadMatches(), signPhotos([me])]);
         const m = matches.find(x => x.match_id === p.new.id);
-        if (m) toast(`Deu match com <b>${esc(m.nickname)}</b>! ❤️`);
-        if (!isOpen()) setBadge(true); else if (view === "matches") renderMatches();
+        if (!m || shown.has(m.match_id)) return;
+        // Os dois lados veem a tela grande. Só não interrompe uma conversa aberta.
+        if (isOpen() && view === "chat") {
+          shown.add(m.match_id); m.unread = true;
+          return toast(`Deu match com <b>${esc(m.nickname)}</b>! ❤️ Veja em Matches.`);
+        }
+        showMatch(m);
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "heart_messages" }, async p => {
         const msg = p.new;
@@ -289,7 +295,9 @@ export function createHeart({ getEv, me, getBody, isOpen, setBadge, getName, get
     if (error) { toast(esc(errMsg(error)), true); }
     deck.shift();
     if (data?.match) {
+      if (shown.has(data.match_id)) return;          // o aviso em tempo real já mostrou
       await loadMatches();
+      if (shown.has(data.match_id)) return;
       const m = matches.find(x => x.match_id === data.match_id);
       return showMatch(m || { ...p, match_id: data.match_id });
     }
@@ -298,17 +306,37 @@ export function createHeart({ getEv, me, getBody, isOpen, setBadge, getName, get
   }
 
   function showMatch(m) {
-    body().innerHTML = `
+    shown.add(m.match_id);
+    try { navigator.vibrate?.([120, 80, 120]); } catch (_) { /* sem vibração */ }
+    const html = `
       <div class="match-pop">
         <span class="heart-core big" aria-hidden="true">${heartSvg}</span>
         <h1 class="title">Deu match!</h1>
         <div class="match-pair"><img src="${esc(urls[me] || "")}" alt="Você"><img src="${esc(urls[m.user_id] || "")}" alt="${esc(m.nickname)}"></div>
         <p class="lead">Você e <b>${esc(m.nickname)}</b> se curtiram.${m.find_me ? ` Como achar: ${esc(m.find_me)}.` : ""}</p>
         <button class="cta heart-cta" type="button" id="hGoChat">Mandar uma mensagem</button>
-        <button class="ghost" type="button" id="hKeep">Continuar conhecendo</button>
+        <button class="ghost" type="button" id="hKeep">${isOpen() ? "Continuar conhecendo" : "Ver depois"}</button>
       </div>`;
-    document.getElementById("hGoChat").addEventListener("click", () => openChat(m));
-    document.getElementById("hKeep").addEventListener("click", () => { view = "conhecer"; renderDeck(); });
+    if (isOpen()) {
+      body().innerHTML = html;
+      document.getElementById("hGoChat").addEventListener("click", () => openChat(m));
+      document.getElementById("hKeep").addEventListener("click", () => { view = "conhecer"; renderDeck(); });
+      return;
+    }
+    // Fora da aba do coração (pedindo música, vendo a fila...): a mesma tela, por cima de tudo.
+    document.getElementById("matchOverlay")?.remove();
+    const ov = document.createElement("div");
+    ov.id = "matchOverlay"; ov.className = "match-overlay";
+    ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "Deu match");
+    ov.innerHTML = html;
+    document.body.appendChild(ov);
+    setBadge(true);
+    ov.querySelector("#hGoChat").addEventListener("click", () => {
+      ov.remove(); chatMatch = m; view = "chat"; m.unread = false; chatMsgs = [];
+      document.querySelector('[data-tab="coracao"]')?.click();   // abre a aba do coração
+      openChat(m);                                               // e carrega a conversa
+    });
+    ov.querySelector("#hKeep").addEventListener("click", () => ov.remove());
   }
 
   /* ---------- Matches e conversa ---------- */

@@ -263,3 +263,8 @@ h1.title,h2.title{font-size:21px;margin:0 0 4px;text-wrap:balance}
 .ff-pop p{font-size:16px;line-height:1.45;margin:0 0 10px}
 .ff-pop .ff-price{font-size:34px;font-weight:800;color:var(--heart);margin:6px 0 4px}
 .cta.ff-yes{background:var(--heart)}
+
+/* "Deu match!" por cima de qualquer aba */
+.match-overlay{position:fixed;inset:0;z-index:80;background:var(--bg);overflow-y:auto;padding:40px 20px 30px;display:flex;flex-direction:column;justify-content:center;animation:fadeIn .25s ease}
+.match-overlay .match-pop{max-width:440px;margin:0 auto;width:100%}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
