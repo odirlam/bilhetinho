@@ -152,8 +152,8 @@ async function loadEvents() {
   events = data || [];
   songs = rep || [];
 }
-const isLive = ev => Date.now() >= new Date(ev.starts_at).getTime() - 3 * 3600e3 && Date.now() <= new Date(ev.ends_at).getTime() + 3600e3;
-const isPast = ev => Date.now() > new Date(ev.ends_at).getTime() + 3600e3;
+const isLive = ev => Date.now() >= new Date(ev.starts_at).getTime() - 3600e3 && Date.now() <= new Date(ev.ends_at).getTime();
+const isPast = ev => Date.now() > new Date(ev.ends_at).getTime();
 const eventUrl = ev => location.origin + "/e/" + ev.slug;
 
 function evRow(ev) {
@@ -268,7 +268,7 @@ function createView() {
         <div class="field"><label for="eStart">Começa</label><input class="inp" type="datetime-local" id="eStart" value="${localInput(s)}"></div>
         <div class="field"><label for="eEnd">Termina</label><input class="inp" type="datetime-local" id="eEnd" value="${localInput(e)}"></div>
       </div>
-      <p class="hint" style="margin:-6px 0 14px">Os pedidos abrem 3 horas antes do início e fecham 1 hora depois do fim. Para testar agora, ponha o início para hoje.</p>
+      <p class="hint" style="margin:-6px 0 14px">Os pedidos abrem 1 hora antes do início e fecham na hora do fim. Para testar agora, ponha o início para daqui a menos de 1 hora.</p>
       <div class="field"><label for="eMode">Regra do Pix</label>
         <select class="inp" id="eMode">${Object.keys(MODE_NAME).map(k => `<option value="${k}" ${k === f.mode ? "selected" : ""}>${MODE_NAME[k]}</option>`).join("")}</select>
         <span class="hint">Dá para mudar durante o show, no tablet do palco.</span>
