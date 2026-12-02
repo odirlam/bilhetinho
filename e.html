@@ -19,7 +19,7 @@
 <script type="module">
 import { sb, configured, ensureSession, esc, norm, brl, ago, fmtDay, fmtTime, MODE_NAME, STATUS_TXT,
          eventWindow, errMsg, qrDataUrl, toast, store, notConfigured, voteIcon, CATALOG,
-         money, pixSplit, SERVICE_FEE, FF_COMMISSION } from "/assets/common.js";
+         money, pixSplit, SERVICE_FEE, FF_COMMISSION, invokeFn } from "/assets/common.js";
 import { createHeart } from "/assets/coracao.js";
 
 const app = document.getElementById("app");
@@ -502,7 +502,7 @@ async function openPix(id) {
   pixOpenId = r.id;
   card.innerHTML = `<h3>${r.ff ? "Fura-fila" : "Pix"} para ${artist()}</h3><p class="lead" style="margin:0">Gerando o Pix…</p><div class="qr-box"><div class="spin" aria-hidden="true"></div></div>`;
   sheet.hidden = false;
-  const { data, error } = await sb.functions.invoke("pix", { body: { request_id: r.id } });
+  const { data, error } = await invokeFn("pix", { request_id: r.id });
   if (pixOpenId !== r.id) return;
   if (error || !data || data.error) {
     card.innerHTML = `<h3>Não deu para gerar o Pix agora</h3><p class="lead">Seu pedido continua na fila. Tente pagar de novo em <b>Meus</b> daqui a pouco.</p><button class="cta" type="button" id="pxOk">Entendi</button>`;

@@ -144,3 +144,23 @@ export const CATALOG = [
   ["All Night Long","Lionel Richie"],["Celebration","Kool & The Gang"],["West End Girls","Pet Shop Boys"],
   ["What's on Your Mind","Information Society"],["Please Don't Go","Double You"],["The Rhythm of the Night","Corona"],["It's My Life","Dr. Alban"]
 ];
+
+// Chama uma Edge Function garantindo um login válido. Abas que ficaram horas paradas
+// (principalmente no iPhone) podem estar com a autorização vencida: renova e tenta de novo.
+export async function invokeFn(name, body) {
+  let { data: { session } } = await sb.auth.getSession();
+  if (!session || (session.expires_at || 0) * 1000 < Date.now() + 60e3) {
+    const { data } = await sb.auth.refreshSession();
+    session = data.session || session;
+  }
+  const call = s => sb.functions.invoke(name, { body, headers: s ? { Authorization: `Bearer ${s.access_token}` } : {} });
+  let r = await call(session);
+  if (r.error && r.error.context?.status === 401) {
+    const { data } = await sb.auth.refreshSession();
+    r = await call(data.session);
+  }
+  if (r.error && !r.data) {
+    try { r.data = await r.error.context.json(); } catch (_) { /* sem corpo */ }
+  }
+  return r;
+}

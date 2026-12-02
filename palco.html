@@ -81,7 +81,7 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--muted)
 
 <script type="module">
 import { sb, configured, ensureSession, esc, brl, money, pixSplit, ago, fmtDay, fmtDist, MODE_NAME, STATUS_TXT, errMsg, qrDataUrl,
-         toast, store, notConfigured, sortQueue, norm } from "/assets/common.js";
+         toast, store, notConfigured, sortQueue, norm, invokeFn } from "/assets/common.js";
 
 const root = document.getElementById("root");
 let me = null, ev = null, reqs = [], repSet = null, sortBy = store("palco_sort") || "votos", big = !!store("palco_big");
@@ -362,7 +362,7 @@ function renderStage() {
     if (error) { toast(esc(errMsg(error)), true); b.disabled = false; return; }
     if (paidNo) {
       // Devolve o Pix na hora. Se falhar, a conferência automática tenta de novo.
-      sb.functions.invoke("pix-refund", { body: { request_id: r.id } })
+      invokeFn("pix-refund", { request_id: r.id })
         .then(({ data }) => toast(data?.resultado?.[0]?.ok ? "Pix devolvido para quem pediu." : "A devolução do Pix vai ser feita em alguns minutos."))
         .catch(() => toast("A devolução do Pix vai ser feita em alguns minutos."));
     }

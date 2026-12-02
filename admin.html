@@ -50,7 +50,7 @@
 
 <script src="/assets/vendor/supabase.js"></script>
 <script type="module">
-import { sb, esc, toast, money, fmtDay, fmtTime, notConfigured } from "/assets/common.js";
+import { sb, esc, toast, money, fmtDay, fmtTime, notConfigured, invokeFn } from "/assets/common.js";
 
 const app = document.getElementById("app");
 let tab = "financeiro";
@@ -195,7 +195,7 @@ async function refundsBox(box) {
       </div>`).join("")}`;
   document.getElementById("retry")?.addEventListener("click", async e => {
     e.target.disabled = true; e.target.textContent = "Tentando…";
-    const { data, error } = await sb.functions.invoke("pix-refund", { body: {} });
+    const { data, error } = await invokeFn("pix-refund", {});
     const ok = (data?.resultado || []).filter(x => x.ok).length;
     toast(error ? "Não deu para falar com o Mercado Pago agora." : ok ? `${ok} ${ok === 1 ? "devolução feita" : "devoluções feitas"}.` : "Ainda não deu. Veja o motivo em cada item.", !!error || !ok);
     render();
