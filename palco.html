@@ -72,6 +72,11 @@ details summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--muted)
 .pair h1{margin:0;font-size:24px}
 .pair p{margin:0;color:var(--muted);max-width:40ch}
 .pair img{width:240px;height:240px;background:#fff;border-radius:14px;padding:10px;image-rendering:pixelated}
+.pair-or{display:flex;align-items:center;gap:12px;width:100%;max-width:340px;color:var(--muted);font-size:13px;font-weight:700;margin:8px 0 2px}
+.pair-or::before,.pair-or::after{content:"";flex:1;height:1px;background:var(--line)}
+.pair-code{display:flex;gap:10px;width:100%;max-width:340px}
+.pair-code .inp{flex:1;font-size:26px;font-weight:800;letter-spacing:.15em;text-align:center;font-variant-numeric:tabular-nums}
+.pair-code .cta{width:auto;padding:0 20px}
 .pair .timer{font-size:13px;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums}
 @media (max-width:700px){.modes{grid-template-columns:1fr}.card{grid-template-columns:1fr}.card .votes{display:flex;gap:6px;align-items:baseline;text-align:left}.acts{flex-direction:row;flex-wrap:wrap}.stats{margin-left:0}}
 </style>
@@ -117,7 +122,32 @@ async function pairingScreen() {
     <img id="pairQR" alt="QR code de pareamento">
     <div class="timer" id="pairTimer"></div>
     <p class="hint">O código muda a cada 30 segundos. Uma foto antiga não funciona.</p>
+    <div class="pair-or"><span>ou</span></div>
+    <p>Recebeu um <b>código de 6 números</b> de quem criou o evento? Digite aqui:</p>
+    <form class="pair-code" id="codeForm" autocomplete="off">
+      <input class="inp" id="codeInp" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" placeholder="000 000" aria-label="Código de 6 números">
+      <button class="cta" type="submit" id="codeGo">Conectar</button>
+    </form>
   </div>`;
+  const codeInp = document.getElementById("codeInp");
+  codeInp.addEventListener("input", () => {
+    const d = codeInp.value.replace(/\D/g, "").slice(0, 6);
+    codeInp.value = d.length > 3 ? d.slice(0, 3) + " " + d.slice(3) : d;
+  });
+  document.getElementById("codeForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const code = codeInp.value.replace(/\D/g, "");
+    if (code.length !== 6) return toast("O código tem 6 números.", true);
+    const go = document.getElementById("codeGo");
+    go.disabled = true; go.textContent = "Conectando…";
+    const { data: evId, error } = await sb.rpc("pair_with_code", { p_code: code });
+    if (error) { go.disabled = false; go.textContent = "Conectar"; codeInp.select(); return toast(esc(errMsg(error)), true); }
+    clearInterval(pairTimer);
+    if (pairChannel) sb.removeChannel(pairChannel);
+    const { data } = await sb.from("events").select("*, bands(name)").eq("id", evId).single();
+    startStage(data);
+    toast(`Conectado à <b>${esc(data.bands?.name || "banda")}</b>.`);
+  });
   pairChannel = sb.channel("pair-" + me)
     .on("postgres_changes", { event: "UPDATE", schema: "public", table: "pairings", filter: "tablet_uid=eq." + me }, async p => {
       if (!p.new.approved_at || !p.new.event_id) return;

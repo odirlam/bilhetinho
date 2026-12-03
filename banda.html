@@ -33,6 +33,7 @@
 .okbig{width:64px;height:64px;border-radius:50%;background:var(--ok);display:grid;place-items:center;color:#06210f;font-size:30px;font-weight:800}
 .pay-box{border-color:rgba(255,194,75,.45)!important;margin-bottom:14px}
 .pay-box b{color:var(--gold);font-size:17px}
+.stage-code{font-size:44px;font-weight:800;letter-spacing:.12em;text-align:center;font-variant-numeric:tabular-nums;color:var(--gold);background:var(--surface-2);border:1px dashed rgba(255,194,75,.5);border-radius:14px;padding:12px 8px;margin-top:4px}
 .rep-card{display:flex;gap:12px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:12px 14px;margin-top:10px}
 .rep-card .ic{font-size:24px}
 .rep-card b{display:block;font-size:15.5px}
@@ -180,6 +181,32 @@ function listView() {
   document.getElementById("newEv").addEventListener("click", createView);
   document.getElementById("repBtn").addEventListener("click", () => repView());
   body.querySelectorAll("[data-ev]").forEach(b => b.addEventListener("click", () => detailView(events.find(e => e.id === b.dataset.ev))));
+}
+
+/* ---------- Código numérico para o palco ---------- */
+let codeTimer = null;
+async function stageCode(ev) {
+  const box = document.getElementById("stageCodeBox");
+  if (!box) return;
+  box.innerHTML = `<p class="meta">Gerando…</p>`;
+  const { data, error } = await sb.rpc("make_stage_code", { p_event: ev.id });
+  const row = data?.[0];
+  if (error || !row) { box.innerHTML = `<p class="meta" style="color:var(--bad)">${esc(errMsg(error || {}))}</p><button class="btn" type="button" id="stageCode" style="width:100%;padding:12px">Tentar de novo</button>`; document.getElementById("stageCode").addEventListener("click", () => stageCode(ev)); return; }
+  const end = new Date(row.expires_at).getTime();
+  box.innerHTML = `
+    <div class="stage-code" aria-label="Código para o palco: ${row.code.split("").join(" ")}">${row.code.slice(0, 3)} ${row.code.slice(3)}</div>
+    <p class="meta" style="text-align:center;margin:6px 0 10px" id="codeLeft"></p>
+    <button class="btn" type="button" id="stageCode" style="width:100%;padding:12px">Gerar outro código</button>`;
+  document.getElementById("stageCode").addEventListener("click", () => stageCode(ev));
+  clearInterval(codeTimer);
+  const tick = () => {
+    const el = document.getElementById("codeLeft");
+    if (!el) return clearInterval(codeTimer);
+    const s = Math.max(0, Math.round((end - Date.now()) / 1000));
+    el.textContent = s ? `Digite no aparelho do palco. Vale por mais ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}.` : "Este código venceu. Gere outro.";
+    if (!s) clearInterval(codeTimer);
+  };
+  tick(); codeTimer = setInterval(tick, 1000);
 }
 
 /* ---------- Repertório ---------- */
@@ -336,10 +363,14 @@ function detailView(ev) {
     </div>
     <div class="card-box">
       <b>Conectar o tablet do palco</b>
-      <p class="meta" style="margin:4px 0 0">No tablet, abra <b>${esc(location.host)}/palco</b>. Depois aponte a câmera deste celular para o QR que aparecer lá.</p>
+      <p class="meta" style="margin:4px 0 0">No tablet ou celular do palco, abra <b>${esc(location.host)}/palco</b>. Depois escolha um jeito:</p>
+      <p class="meta" style="margin:8px 0 0"><b>1. QR:</b> aponte a câmera deste celular para o QR que aparece lá.</p>
+      <p class="meta" style="margin:6px 0 10px"><b>2. Código:</b> gere um código aqui e digite no aparelho do palco. Não precisa de login nem de câmera.</p>
+      <div id="stageCodeBox"><button class="btn" type="button" id="stageCode" style="width:100%;padding:12px">🔢 Gerar código para o palco</button></div>
     </div>
     <a class="ghost" style="display:block;text-align:center;text-decoration:none;color:var(--text)" href="/palco?evento=${ev.id}">Abrir o palco neste aparelho</a>
     <a class="ghost" style="display:block;text-align:center;text-decoration:none;color:var(--text)" href="${esc(url)}" target="_blank" rel="noopener">Ver como a plateia vê</a>`;
+  document.getElementById("stageCode").addEventListener("click", () => stageCode(ev));
   sb.rpc("my_payouts").then(({ data }) => {
     const p = (data || []).find(x => x.event_id === ev.id), box = document.getElementById("payBox");
     if (!p || !box) return;
