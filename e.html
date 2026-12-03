@@ -591,9 +591,11 @@ function renderMeus() {
           </div>
         </div>
         ${r.tip && r.tip_status === "pending" && r.status === "fila" ? `<button class="btn" type="button" data-pay="${r.id}">Pagar</button>` : ""}
-      </div>`).join("") : `<div class="empty">Você ainda não pediu nenhuma música.</div><button class="cta" type="button" id="goPedir">Pedir uma música</button>`}`;
+      </div>`).join("") + `<button class="ghost go-fila" type="button" id="goFila">☰ Ver como está a fila${(() => { const n = reqs.filter(r => r.status === "fila" || r.status === "tocando").length; return n ? ` (${n} ${n === 1 ? "música" : "músicas"})` : ""; })()}</button>`
+      : `<div class="empty">Você ainda não pediu nenhuma música.</div><button class="cta" type="button" id="goPedir">Pedir uma música</button>`}`;
   body().querySelectorAll("[data-pay]").forEach(b => b.addEventListener("click", () => openPix(b.dataset.pay)));
   document.getElementById("goPedir")?.addEventListener("click", () => { tab = "pedir"; render(); });
+  document.getElementById("goFila")?.addEventListener("click", () => { tab = "fila"; render(); });
 }
 </script>
 </body>
