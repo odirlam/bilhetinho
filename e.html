@@ -47,6 +47,7 @@ async function init() {
   const { data, error } = await sb.from("events").select("*, bands(name)").eq("slug", decodeURIComponent(slug)).maybeSingle();
   if (error || !data) return fatal("Evento não encontrado. Confira o QR code.");
   ev = data;
+  sb.rpc("mark_visit", { p_event: ev.id }).then(() => {}, () => {});   // conta quem entrou (estatísticas)
   profile.mesa = store("mesa_" + ev.id) || "";
   needsProfile = eventWindow(ev) !== "depois" && (!profile.name.trim() || !store("entrou_" + ev.id));
 
