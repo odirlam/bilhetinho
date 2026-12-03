@@ -286,7 +286,7 @@ function renderPedir() {
     body().innerHTML = `
       <div class="center" style="min-height:55vh">
         <h1 class="title">${w === "antes" ? "Os pedidos ainda não abriram" : "Este evento terminou"}</h1>
-        <p>${w === "antes" ? `Os pedidos abrem em ${fmtDay(ev.starts_at)}, às ${fmtTime(new Date(new Date(ev.starts_at).getTime() - 3600e3))}. Volte por este mesmo QR code.` : `Obrigado por participar da ${esc(ev.name)}! Seus pedidos continuam na aba <b>Meus</b>.`}</p>
+        <p>${w === "antes" ? `Os pedidos abrem em ${fmtDay(ev.starts_at)}, às ${fmtTime(new Date(new Date(ev.starts_at).getTime() - 2 * 3600e3))}. Volte por este mesmo QR code.` : `Obrigado por participar da ${esc(ev.name)}! Seus pedidos continuam na aba <b>Meus</b>.`}</p>
       </div>`;
     return;
   }

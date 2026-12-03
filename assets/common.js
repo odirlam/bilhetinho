@@ -41,7 +41,7 @@ export const STATUS_TXT = { fila: "Na fila", tocando: "Tocando agora", tocada: "
 // Janela em que o evento aceita pedidos (igual à regra do banco).
 export function eventWindow(ev) {
   const now = Date.now(), s = new Date(ev.starts_at).getTime(), e = new Date(ev.ends_at).getTime();
-  if (now < s - 3600e3) return "antes";   // abre 1 hora antes do início
+  if (now < s - 2 * 3600e3) return "antes";   // abre 2 horas antes do início
   if (now > e) return "depois";           // fecha na hora do fim
   return "aberto";
 }
